@@ -29,4 +29,4 @@ BRIEF_TOP_K = 6
 # Token-aware chunking. 
 # The embedding model has a max sequence length of 128 tokens. 
 CHUNK_SIZE = 100 
-CHUNK_OVERLAP = 20
+CHUNK_OVERLAP = 40

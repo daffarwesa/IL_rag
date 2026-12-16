@@ -4,3 +4,5 @@ venv/
 pycache/
 qdrant_data/
 data/uploads/*.pdf
+__pycache__/
+data/uploads/

@@ -86,6 +86,8 @@ async def ask_question(
         question,
         TOP_K,
     )
+    for r in results:
+        print(r["page"], r["chunk_index"], round(r["score"], 4), r["text"][:80])
     context = build_context(
         results
     )
