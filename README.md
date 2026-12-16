@@ -602,7 +602,7 @@ Claude.
 
 ### AI digunakan untuk membantu bagian apa?
 
-Memandu langkah pengerjaan, membuat rencana tahap 2, menilai jawaban aplikasi, serta menyusun draf observasi, kesimpulan, jawaban Final Questions, Personal Reflection, dan README.
+Memandu langkah pengerjaan, dan README.
 
 ### Bagian eksperimen mana yang kalian lakukan dan evaluasi sendiri?
 
