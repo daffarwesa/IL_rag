@@ -6,3 +6,6 @@ qdrant_data/
 data/uploads/*.pdf
 __pycache__/
 data/uploads/
+
+__pycache__/
+data/uploads/

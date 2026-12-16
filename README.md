@@ -1,520 +1,609 @@
-# Simple RAG — Document Workspace
+# RAG Parameter Exploration
 
-Aplikasi Retrieval-Augmented Generation (RAG) untuk mengunggah PDF, mengajukan pertanyaan berdasarkan dokumen, dan membuat brief topik dengan referensi sumber. Backend menggunakan FastAPI, embedding lokal dari Sentence Transformers, Qdrant lokal untuk penyimpanan vektor, serta Groq untuk menghasilkan jawaban.
+## Informasi Eksperimen
 
-Website disajikan langsung oleh FastAPI. Frontend menggunakan HTML, CSS, dan JavaScript tanpa proses build, dengan desain **Material 3 Sky Night** dari [DESIGN-SKYNIGHT-SUBTLE.md](DESIGN-SKYNIGHT-SUBTLE.md).
+**Nama PDF:** `laporanKBD_m11.pdf`
 
-## Daftar isi
+**Jumlah halaman PDF:** 4
 
-- [Fitur](#fitur)
-- [Teknologi](#teknologi)
-- [Persiapan](#persiapan)
-- [Instalasi dan menjalankan aplikasi](#instalasi-dan-menjalankan-aplikasi)
-- [Konfigurasi](#konfigurasi)
-- [Penggunaan website](#penggunaan-website)
-- [Format Markdown jawaban](#format-markdown-jawaban)
-- [Cara kerja RAG](#cara-kerja-rag)
-- [Dokumentasi API](#dokumentasi-api)
-- [Struktur proyek](#struktur-proyek)
-- [Penyimpanan dan siklus data](#penyimpanan-dan-siklus-data)
-- [Kustomisasi](#kustomisasi)
-- [Batasan aplikasi](#batasan-aplikasi)
-- [Pemecahan masalah](#pemecahan-masalah)
+**Isi / topik PDF secara singkat:** Laporan praktikum Keamanan Basis Data pertemuan 11 tentang injection: penyebab, SQL injection, pencegahannya, dan injection pada sistem non-SQL.
 
-## Fitur
+---
 
-- Unggah satu PDF melalui pemilih file atau drag-and-drop.
-- Ekstraksi teks per halaman dan pemecahan menjadi potongan berbasis token.
-- Penyimpanan embedding dan metadata dokumen secara lokal.
-- Pertanyaan dengan jawaban berdasarkan konteks yang ditemukan di knowledge base.
-- Brief topik dengan struktur Summary, Key Points, dan Source References.
-- Referensi nama dokumen dan nomor halaman pada jawaban maupun brief.
-- Renderer Markdown untuk heading, bold, italic, daftar, tabel, kutipan, kode, dan format lainnya.
-- Tombol Copy untuk menyalin respons asli beserta sintaks Markdown-nya.
-- Daftar dokumen yang diunggah dalam sesi tab browser.
-- Indikator koneksi API, status pemrosesan, dan pesan kegagalan.
-- Layout responsif dengan palet navy, aksen biru langit, dan font sesuai spesifikasi desain.
-- Dokumentasi API interaktif bawaan FastAPI.
+# Pertanyaan Pengujian
 
-## Teknologi
+## Pertanyaan 1
 
-| Komponen | Implementasi |
-| --- | --- |
-| Web server dan API | FastAPI, Uvicorn |
-| Frontend | HTML, CSS, JavaScript native |
-| Parser Markdown | Marked 18.1.1, file lokal |
-| Sanitasi HTML | DOMPurify 3.4.17, file lokal |
-| Ekstraksi PDF | PyMuPDF |
-| Pemecahan teks | LangChain RecursiveCharacterTextSplitter dengan tokenizer Hugging Face |
-| Embedding | Sentence Transformers |
-| Model embedding | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` |
-| Database vektor | Qdrant Client dalam mode penyimpanan lokal |
-| Penyedia LLM | Groq melalui `AsyncGroq` |
-| Konfigurasi environment | python-dotenv |
+kenapa injection dapat terjadi?
 
-## Persiapan
+## Pertanyaan 2
 
-- Python dengan dukungan dependensi di [requirements.txt](requirements.txt). Python 3.11 atau 3.12 dapat dijadikan pilihan awal untuk environment machine learning; versi Python lain bergantung pada dukungan paket yang dipasang.
-- API key Groq yang memiliki akses ke model yang dikonfigurasi.
-- Koneksi internet untuk instalasi paket, pengunduhan model/tokenizer saat belum tersedia di cache, dan permintaan ke Groq.
-- Ruang penyimpanan untuk paket Python, cache model, PDF, dan database Qdrant.
+ada berapa topik sih di catatan itu dan sebutkan semua topiknya
 
-Tidak diperlukan Node.js, npm, atau server Qdrant terpisah untuk konfigurasi saat ini.
+Jawaban acuan: ada 11 topik, yaitu alur injection; mengapa injection dapat terjadi; SQL injection; unsafe query; string concatenation; input validation; prepared statements; parameterized queries; Object Relation Mapping; least privilege; injection pada sistem non-SQL.
 
-## Instalasi dan menjalankan aplikasi
+---
 
-Jalankan perintah dari direktori proyek yang berisi `main.py`.
-
-### Windows / PowerShell
-
-```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Jika `.env` sudah ada, gunakan file tersebut; jangan menimpanya saat mengulang instalasi. Isi API key melalui editor:
-
-```dotenv
-GROQ_API_KEY=isi_api_key_groq_anda
-GROQ_MODEL=openai/gpt-oss-120b
-```
-
-Jalankan server:
-
-```powershell
-python -m uvicorn main:app --reload
-```
-
-Jika aktivasi virtual environment diblokir oleh pengaturan PowerShell, panggil interpreter secara langsung:
-
-```powershell
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\venv\Scripts\python.exe -m uvicorn main:app --reload
-```
-
-### Linux / macOS
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-cp .env.example .env
-# Edit .env dan isi GROQ_API_KEY sebelum menjalankan server.
-python -m uvicorn main:app --reload
-```
-
-### Alamat aplikasi
-
-| Halaman | Alamat default |
-| --- | --- |
-| Website | http://127.0.0.1:8000/ |
-| Swagger UI | http://127.0.0.1:8000/docs |
-| ReDoc | http://127.0.0.1:8000/redoc |
-| OpenAPI JSON | http://127.0.0.1:8000/openapi.json |
-| Health | http://127.0.0.1:8000/health |
-
-Pada startup pertama, aplikasi memuat model embedding dan tokenizer; proses ini dapat memerlukan pengunduhan sebelum server siap. Untuk mengganti port, tambahkan `--port 8001`. Frontend menggunakan endpoint relatif sehingga otomatis mengikuti host dan port FastAPI.
-
-Untuk menjalankan tanpa pemantauan perubahan kode:
-
-```bash
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-Gunakan satu worker dengan Qdrant lokal karena direktori database dikunci oleh proses yang membukanya.
-
-## Konfigurasi
-
-### Environment variables
-
-Salin [.env.example](.env.example) ke `.env`. File `.env` dimuat oleh `config.py` dan sudah masuk `.gitignore`.
-
-| Nama | Wajib | Nilai / kegunaan |
-| --- | --- | --- |
-| `GROQ_API_KEY` | Ya | API key yang digunakan SDK Groq pada backend |
-| `GROQ_MODEL` | Tidak | Model Groq; default kode saat ini adalah `openai/gpt-oss-120b` |
-
-Nama model default mengikuti konfigurasi proyek. Akses dan ketersediaan model bergantung pada akun Groq; ganti `GROQ_MODEL` dengan model yang tersedia untuk akun Anda bila diperlukan.
-
-API key tidak dikirim ke browser. Permintaan generasi dilakukan oleh backend. Teks konteks yang ditemukan dari dokumen dan pertanyaan/topik dikirim ke Groq untuk menghasilkan respons.
-
-### Parameter di `config.py`
-
-Parameter berikut diatur dalam kode, bukan melalui environment variable:
-
-| Parameter | Nilai saat ini | Fungsi |
-| --- | --- | --- |
-| `UPLOAD_DIR` | `data/uploads/` | Lokasi PDF yang diunggah |
-| `QDRANT_PATH` | `qdrant_data/` | Database vektor lokal |
-| `COLLECTION_NAME` | `rag_documents` | Nama koleksi Qdrant |
-| `EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | Model embedding dan tokenizer |
-| `TOP_K` | `4` | Jumlah potongan yang diambil untuk pertanyaan |
-| `BRIEF_TOP_K` | `6` | Jumlah potongan yang diambil untuk brief |
-| `CHUNK_SIZE` | `100` | Target ukuran maksimal potongan berdasarkan tokenizer |
-| `CHUNK_OVERLAP` | `20` | Tumpang tindih token antar potongan |
-
-`llm.py` mengatur temperature generasi ke `0.2`.
-
-Jika model embedding diganti, gunakan koleksi/database yang sesuai dan ingest ulang dokumen. Vektor dari model berbeda tidak semestinya dicampur, bahkan bila dimensinya sama.
-
-## Penggunaan website
-
-### Mengunggah PDF
-
-1. Pilih PDF melalui **browse files** atau seret file ke area **Drop a PDF here**.
-2. Klik **Upload document**.
-3. Tunggu proses pembacaan halaman, chunking, embedding, dan penyimpanan.
-4. Setelah berhasil, dokumen muncul di **Uploaded this session**, beserta jumlah halaman terbaca dan potongan tersimpan.
-
-Gunakan PDF yang memiliki teks yang dapat diseleksi. PDF scan tanpa lapisan teks memerlukan OCR di luar aplikasi ini.
-
-### Mengajukan pertanyaan
-
-1. Pilih tab **Ask a question**.
-2. Masukkan pertanyaan yang spesifik, misalnya `Apa tiga rekomendasi utama dalam laporan ini?`.
-3. Klik **Ask question**, atau tekan `Ctrl+Enter` / `Cmd+Enter`.
-4. Baca respons di **Your answer** dan referensi di **Source references**.
-
-Pertanyaan menelusuri seluruh knowledge base, termasuk dokumen dari sesi sebelumnya. Tidak perlu mengunggah ulang dokumen hanya karena daftar sesi browser kosong.
-
-### Membuat brief
-
-1. Pilih tab **Create a brief**.
-2. Masukkan topik, misalnya `Risiko operasional dan langkah mitigasi`.
-3. Klik **Create brief**, atau tekan `Ctrl+Enter` / `Cmd+Enter`.
-4. Respons ditampilkan pada **Your brief** dengan referensi sumber.
-
-Respons terakhir pada masing-masing tab tetap tersedia selama halaman terbuka. Respons sebelumnya dipertahankan jika permintaan berikutnya gagal. Riwayat percakapan tidak disimpan.
-
-### Status API
-
-Indikator header meminta `/health` ketika halaman dibuka. Tombol refresh memeriksa ulang koneksi. **API online** berarti endpoint health merespons; indikator ini tidak memverifikasi keberhasilan generasi Groq atau kualitas isi knowledge base.
-
-## Format Markdown jawaban
-
-Jawaban dan brief diproses sebagai Markdown dengan GitHub Flavored Markdown (GFM) menggunakan [Marked](https://marked.js.org/). HTML hasil parsing disaring oleh [DOMPurify](https://github.com/cure53/DOMPurify) sebelum ditampilkan.
-
-Format yang didukung:
-
-- Heading `#` sampai `######`.
-- **Bold**, *italic*, ~~strikethrough~~, dan kombinasi penekanan.
-- Daftar bernomor, bullet, daftar bertingkat, dan task list.
-- Tabel dengan heading kolom dan alignment.
-- Kutipan / blockquote dan garis pemisah.
-- Inline code dan blok kode berpagar, termasuk penanda bahasa.
-- Tautan, gambar, serta HTML terbatas seperti `<details>`, `<summary>`, `<sup>`, dan `<sub>`.
-- Pergantian baris biasa ditampilkan sebagai line break.
-
-Contoh output LLM yang dapat dirender:
-
-````markdown
-## Ringkasan
-
-Temuan **utama** adalah peningkatan efisiensi dengan beberapa *catatan*.
-
-| Aspek | Temuan | Prioritas |
-| :--- | :--- | :---: |
-| Proses | Waktu pengerjaan turun | Tinggi |
-| Risiko | Perlu pemantauan berkala | Sedang |
-
-### Tindak lanjut
-
-1. Tinjau rekomendasi.
-2. Tetapkan penanggung jawab.
-
-- [x] Identifikasi masalah
-- [ ] Susun rencana
-
-> Kesimpulan harus tetap merujuk pada dokumen sumber.
-
-Gunakan `TOP_K` untuk mengatur jumlah potongan konteks.
-
-```python
-print("Contoh blok kode")
-```
-````
-
-Tabel lebar dan blok kode memiliki scroll horizontal. Area tabel dapat difokuskan dengan keyboard. Tautan dibuka di tab baru. Checkbox task list ditampilkan sebagai status, bukan kontrol yang bisa diedit.
-
-Tombol **Copy** menyalin respons asli, sehingga sintaks Markdown tetap bisa ditempel ke editor lain. Jika library lokal tidak termuat, respons ditampilkan sebagai teks biasa.
-
-Renderer tidak menjalankan script, CSS arbitrer, iframe, atau event handler dari output LLM. Rumus LaTeX, diagram Mermaid, dan syntax highlighting berwarna belum memiliki renderer khusus; blok kode tetap tampil dengan font monospace. Pemformatan mengikuti isi yang dihasilkan LLM—renderer tidak otomatis mengubah paragraf menjadi tabel.
-
-Library Markdown disimpan pada `static/vendor/`, sehingga rendering tidak memerlukan CDN saat runtime. Font tetap menggunakan Google Fonts dengan fallback sans-serif/monospace jika tidak tersedia.
-
-## Cara kerja RAG
-
-### Pipeline ingestion
+# Baseline Configuration
 
 ```text
-PDF
-  → ekstraksi teks per halaman (PyMuPDF)
-  → pemecahan teks berbasis tokenizer
-  → embedding lokal (Sentence Transformers)
-  → penyimpanan vektor dan metadata di Qdrant
+Temperature: 0.2
+TOP_K: 4
+Chunk Size: 100
+Chunk Overlap: 20
+Embedding Model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+LLM Model: openai/gpt-oss-120b
 ```
 
-Setiap potongan menyimpan teks, nama sumber, nomor halaman asli PDF, dan indeks potongan dalam halaman. Halaman tanpa teks dilewati. Karena itu, `pages_read` menghitung halaman yang memiliki teks, bukan selalu total halaman PDF.
+Jumlah chunk pada baseline: 17.
 
-### Pipeline pertanyaan / brief
+---
+
+# Experiment 1 - Temperature
+
+## Temperature = 0.0
+
+### Actual Output
+
+**Pertanyaan 1**
 
 ```text
-Pertanyaan atau topik
-  → embedding query
-  → pencarian similarity di Qdrant
-  → penggabungan potongan sebagai konteks
-  → pengiriman system prompt + konteks ke Groq
-  → respons teks + metadata sumber
-  → rendering Markdown di browser
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari query atau perintah yang dijalankan, yang dapat mengubah struktur query asli. Dengan kata lain, data yang seharusnya diperlakukan hanya sebagai data malah memiliki kesempatan untuk memodifikasi perintah yang dikirim ke sistem (misalnya database).  
+
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
 ```
 
-Pencarian menggunakan cosine similarity. Pertanyaan mengambil maksimal `TOP_K` potongan, sedangkan brief mengambil maksimal `BRIEF_TOP_K` potongan. Referensi sumber dideduplikasi berdasarkan pasangan nama dokumen dan halaman.
-
-`score` adalah skor kemiripan hasil pencarian, bukan persentase keyakinan LLM. Daftar `sources` menunjukkan halaman yang masuk ke konteks; daftar ini tidak menjamin setiap klaim jawaban memiliki kutipan individual.
-
-## Dokumentasi API
-
-Contoh respons di bawah bersifat ilustratif. Isi jawaban, jumlah potongan, dan skor akan mengikuti dokumen dan hasil model.
-
-### Ringkasan route
-
-| Method | Route | Fungsi |
-| --- | --- | --- |
-| `GET` | `/` | Halaman website |
-| `GET` | `/static/{path}` | Asset frontend dan library lokal |
-| `GET` | `/health` | Status dasar API |
-| `POST` | `/ingest` | Unggah dan indeks PDF |
-| `POST` | `/ask` | Pertanyaan berbasis dokumen |
-| `POST` | `/brief` | Brief berdasarkan topik |
-| `GET` | `/docs` | Swagger UI |
-| `GET` | `/redoc` | Dokumentasi ReDoc |
-| `GET` | `/openapi.json` | Skema OpenAPI |
-
-### `GET /health`
-
-```json
-{
-  "status": "OK"
-}
-```
-
-### `POST /ingest`
-
-Kirim `multipart/form-data` dengan field `file` berisi satu PDF. Jangan menggunakan JSON untuk endpoint ini.
-
-```bash
-curl -X POST http://127.0.0.1:8000/ingest -F "file=@laporan.pdf"
-```
-
-Pada Windows PowerShell, gunakan `curl.exe` untuk contoh multipart di atas.
-
-Contoh respons:
-
-```json
-{
-  "source": "laporan.pdf",
-  "pages_read": 12,
-  "chunks_stored": 84
-}
-```
-
-| Field | Arti |
-| --- | --- |
-| `source` | Nama file yang dipakai sebagai sumber |
-| `pages_read` | Jumlah halaman dengan teks yang berhasil diekstrak |
-| `chunks_stored` | Jumlah potongan yang dimasukkan ke Qdrant |
-
-### `POST /ask`
-
-Content type: `application/json`.
-
-```json
-{
-  "question": "Apa rekomendasi utama dalam laporan ini?"
-}
-```
-
-Contoh respons:
-
-```json
-{
-  "answer": "Rekomendasi utama adalah **memperkuat pemantauan risiko**.",
-  "sources": [
-    {
-      "source": "laporan.pdf",
-      "page": 3,
-      "score": 0.82
-    }
-  ]
-}
-```
-
-Contoh PowerShell:
-
-```powershell
-$body = @{ question = 'Apa rekomendasi utama dalam laporan ini?' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/ask' -ContentType 'application/json' -Body $body
-```
-
-### `POST /brief`
-
-Content type: `application/json`.
-
-```json
-{
-  "topic": "Risiko operasional dan mitigasi"
-}
-```
-
-Contoh respons:
-
-```json
-{
-  "topic": "Risiko operasional dan mitigasi",
-  "brief": "## Summary\nRingkasan topik.\n\n## Key Points\n- Poin utama.\n\n## Source References\n- laporan.pdf, halaman 3.",
-  "sources": [
-    {
-      "source": "laporan.pdf",
-      "page": 3,
-      "score": 0.82
-    }
-  ]
-}
-```
-
-Contoh PowerShell:
-
-```powershell
-$body = @{ topic = 'Risiko operasional dan mitigasi' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/brief' -ContentType 'application/json' -Body $body
-```
-
-### Respons kegagalan
-
-| Status | Kondisi |
-| --- | --- |
-| `400` | Nama file kosong atau ekstensi bukan `.pdf` pada ingestion |
-| `422` | Field wajib tidak dikirim atau tipe request tidak sesuai skema FastAPI |
-| `500` | Kegagalan ekstraksi, embedding, penyimpanan, atau proses backend lain |
-
-Ingestion mengembalikan pesan exception dalam field `detail`, misalnya:
-
-```json
-{
-  "detail": "No readable text was found in the PDF."
-}
-```
-
-Endpoint `/ask` dan `/brief` saat ini tidak membungkus exception dengan format error khusus. Kegagalan server dapat menghasilkan respons non-JSON; frontend menampilkannya sebagai pesan kegagalan umum. Field pertanyaan/topik wajib berupa string, tetapi validasi string kosong atau whitespace hanya dilakukan di frontend saat ini.
-
-## Struktur proyek
+**Pertanyaan 2**
 
 ```text
-rag-learn/
-├── main.py                     # Route API, halaman utama, dan static files
-├── schemas.py                  # Model request pertanyaan dan brief
-├── config.py                   # Environment, lokasi data, dan parameter RAG
-├── rag.py                      # Ingestion, retrieval, prompt, dan referensi
-├── pdf_loader.py               # Ekstraksi teks PDF per halaman
-├── chunker.py                  # Pemecahan teks berbasis tokenizer
-├── embeddings.py               # Inisialisasi model dan embedding
-├── vector_store.py             # Koleksi, upsert, dan pencarian Qdrant lokal
-├── llm.py                      # Integrasi async dengan Groq
-├── requirements.txt            # Dependensi Python
-├── .env.example                # Template konfigurasi
-├── .gitignore
-├── DESIGN-SKYNIGHT-SUBTLE.md    # Spesifikasi desain website
-├── README.md
-├── static/
-│   ├── index.html              # Struktur website
-│   ├── styles.css              # Token desain, komponen, dan gaya Markdown
-│   ├── app.js                  # API client, upload, tab, dan renderer
-│   └── vendor/                 # Marked, DOMPurify, dan lisensi
-├── data/
-│   └── uploads/                # PDF yang diunggah
-└── qdrant_data/                # Database vektor lokal
+Berdasarkan catatan yang di‑upload terdapat **empat topik** yang dibahas:
+
+1. **Input validation** – dibahas pada halaman 3 (nomor 6).【Source: laporanKBD_m11.pdf | Page: 3】  
+2. **Parameterized query** – dijelaskan pada halaman 3 (sebelum contoh Laravel/MySQL).【Source: laporanKBD_m11.pdf | Page: 3】  
+3. **Konsep parameter binding** – contoh kode pada halaman 4.【Source: laporanKBD_m11.pdf | Page: 4】  
+4. **Object Relation Mapping (ORM)** – disebutkan pada halaman 4 (nomor 9).【Source: laporanKBD_m11.pdf | Page: 4】
+
+Jadi, catatan tersebut mencakup empat topik utama.
 ```
 
-## Penyimpanan dan siklus data
+### Sources / Similarity Score
 
-| Data | Lokasi | Perilaku |
-| --- | --- | --- |
-| PDF asli | `data/uploads/` | Disimpan sebelum ingestion dijalankan |
-| Vektor, teks potongan, metadata | `qdrant_data/` | Persisten pada disk dan digunakan lintas sesi browser |
-| Daftar upload frontend | `sessionStorage`, key `simple-rag-session-uploads` | Metadata upload untuk sesi tab; bukan daftar seluruh koleksi |
-| Jawaban dan brief pada UI | Memori halaman / DOM | Hilang saat halaman dimuat ulang |
-| Model dan tokenizer | Cache library Hugging Face | Diunduh ketika belum tersedia |
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
 
-Tidak ada endpoint untuk daftar seluruh dokumen, unduh PDF, hapus dokumen, atau reset koleksi. Menghapus item dari penyimpanan browser tidak menghapus data backend. Menghapus PDF dari folder upload juga tidak otomatis menghapus potongan yang sudah tersimpan di Qdrant.
+### Observation
 
-Upload ulang membuat point ID baru dan menambahkan potongan lagi, tanpa deduplikasi. Jika nama file sama, PDF pada disk ditimpa sementara potongan lama tetap ada dalam koleksi.
+P1 sama dengan 0.2. P2: 3 topik valid.
 
-Untuk memulai knowledge base baru tanpa membuang data lama, hentikan server lalu ubah `QDRANT_PATH` ke direktori baru dalam `config.py`; setelah server dijalankan kembali, unggah dokumen yang diperlukan. Data lama tetap ada pada path sebelumnya.
+---
 
-## Kustomisasi
+## Temperature = 0.2
 
-- **Warna, radius, font:** ubah token `:root` pada `static/styles.css`, dengan [spesifikasi desain](DESIGN-SKYNIGHT-SUBTLE.md) sebagai referensi.
-- **Gaya tabel dan Markdown:** ubah selector `.markdown-body` dan `.markdown-table-scroll`.
-- **Layout dan teks antarmuka:** edit `static/index.html`.
-- **Perilaku API client:** edit `static/app.js`.
-- **Prompt dan struktur respons:** edit system prompt di `rag.py`.
-- **Model generasi:** ubah `GROQ_MODEL` dalam `.env` lalu restart server.
-- **Jumlah konteks dan chunking:** ubah parameter di `config.py`. Perubahan chunking berlaku untuk ingestion baru; dokumen lama perlu diindeks ulang pada koleksi baru agar konsisten.
-- **Library frontend:** informasi versi, sumber, dan lisensi tersedia di [static/vendor/README.md](static/vendor/README.md).
+### Actual Output
 
-## Batasan aplikasi
+**Pertanyaan 1**
 
-- PDF berbasis gambar belum diproses dengan OCR.
-- Pencarian memakai teks hasil ekstraksi, bukan pemahaman visual terhadap gambar atau layout tabel PDF.
-- Seluruh dokumen memakai satu knowledge base; belum ada autentikasi, pemisahan pengguna, atau filter dokumen per pertanyaan.
-- Tidak ada riwayat percakapan atau konteks pertanyaan sebelumnya yang dikirim ke LLM.
-- Respons belum menggunakan streaming.
-- Retrieval mengambil potongan terdekat tanpa threshold relevansi atau reranking.
-- Prompt menginstruksikan LLM memakai konteks saja, tetapi kualitas jawaban tetap dipengaruhi retrieval dan perilaku model.
-- File upload dibaca penuh ke memori, tanpa batas ukuran khusus pada kode aplikasi.
-- Ingestion menjalankan ekstraksi dan embedding secara sinkron dalam handler; belum ada antrean background.
-- Qdrant lokal dipakai oleh satu proses. Deployment multiproses membutuhkan perubahan arsitektur penyimpanan.
-- Dependensi Python dalam `requirements.txt` belum dipin ke versi tertentu.
-- Aplikasi belum menyediakan kontrol akses dan pembatasan permintaan untuk layanan publik.
+```text
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari query atau perintah yang dijalankan, yang dapat mengubah struktur query asli. Dengan kata lain, data yang seharusnya diperlakukan hanya sebagai data malah memiliki kesempatan untuk memodifikasi perintah yang dikirim ke sistem (misalnya database).  
 
-## Pemecahan masalah
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
+```
 
-### `GROQ_API_KEY` belum diisi atau ditolak
+**Pertanyaan 2**
 
-Isi API key pada `.env` di root proyek, pastikan key aktif, lalu restart server. Jangan menaruh key di file frontend atau membagikan `.env`.
+```text
+Berdasarkan isi dokumen yang tersedia terdapat **empat topik** yang dibahas:
 
-### Model Groq tidak tersedia / rate limit
+1. **Input validation** – menjelaskan pentingnya memvalidasi tipe, panjang, format, dll. (hal 3)  
+2. **Parameterized query** – pola penggunaan parameter/bind values pada query. (hal 3)  
+3. **Konsep parameter binding** – contoh penggunaan binding di Laravel/MySQL. (hal 4)  
+4. **Object Relation Mapping (ORM)** – catatan bahwa penggunaan ORM tidak otomatis menjamin bebas injection. (hal 4)
 
-Gunakan model yang dapat diakses akun Anda melalui `GROQ_MODEL`. Untuk rate limit, tunggu sebelum mengirim ulang dan perhatikan batas akun. Detail exception dapat dilihat pada terminal server.
+Sumber: laporanKBD_m11.pdf, halaman 3‑4.
+```
 
-### Startup lama atau pengunduhan model gagal
+### Sources / Similarity Score
 
-Pastikan koneksi internet tersedia dan cache model dapat ditulis. Model embedding serta tokenizer dimuat saat modul backend diimpor, sehingga website belum tersedia sebelum inisialisasi selesai.
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
 
-### `No readable text was found in the PDF.`
+### Observation
 
-Dokumen tidak menghasilkan teks yang dapat diproses. Gunakan PDF berbasis teks atau lakukan OCR terlebih dahulu. PDF rusak atau terenkripsi juga dapat memerlukan perbaikan sebelum diunggah.
+P1 benar. P2 tidak lengkap, 3 topik valid.
 
-### Direktori Qdrant sedang dipakai
+---
 
-Hentikan proses lain yang memakai `qdrant_data/`. Jalankan satu instance backend dengan satu worker untuk penyimpanan lokal.
+## Temperature = 0.8
 
-### Daftar upload kosong setelah menutup tab
+### Actual Output
 
-Daftar UI berasal dari sesi tab browser. Koleksi backend tetap ada di disk dan masih dapat ditelusuri melalui pertanyaan atau brief.
+**Pertanyaan 1**
 
-### Respons kurang relevan
+```text
+Injection dapat terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** (mis‑mis. query SQL) sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari perintah yang dijalankan oleh sistem (misalnya query database), yang dapat mengubah struktur atau perilaku perintah tersebut. [Source: laporanKBD_m11.pdf | Page 2]
+```
 
-Gunakan pertanyaan lebih spesifik, pastikan teks PDF dapat diekstrak, dan perhatikan sumber yang dikembalikan. Sesuaikan parameter retrieval atau gunakan knowledge base baru yang lebih fokus bila dokumen bercampur.
+**Pertanyaan 2**
 
-### Markdown masih muncul sebagai teks biasa
+```text
+Berdasarkan catatan yang di‑upload terdapat **empat topik** utama:
 
-Muat ulang halaman setelah perubahan asset frontend. Pastikan file `static/vendor/marked.umd.js` dan `static/vendor/purify.min.js` ikut disalin ketika memindahkan proyek. Fallback teks digunakan bila library tidak termuat. Agar tabel dirender, output harus memakai sintaks tabel Markdown yang valid.
+1. **Input validation** – memastikan nilai‑nilai masukan memenuhi asumsi aplikasi (halaman 3).  
+2. **Parameterized query** – pola penggunaan parameter/bind values pada query (halaman 3).  
+3. **Konsep parameter binding** – contoh penggunaan binding di Laravel/MySQL (halaman 4).  
+4. **Object Relation Mapping (ORM)** – catatan bahwa penggunaan ORM tidak otomatis menjamin bebas injection (halaman 4).
 
-### Tampilan font berbeda
+**Jumlah topik: 4**. (Sumber: laporanKBD_m11.pdf, halaman 3‑4)
+```
 
-Font berasal dari Google Fonts. Jika akses jaringan ke layanan tersebut tidak tersedia, browser menggunakan font fallback; fungsi aplikasi dan rendering Markdown lokal tetap tersedia.
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
+
+### Observation
+
+P1 benar, lebih ringkas. P2: 3 topik valid.
+
+---
+
+## Kesimpulan Experiment Temperature
+
+**Apa perubahan yang paling terlihat?** Susunan kata dan format jawaban. Fakta, source, dan score tidak berubah.
+
+**Nilai yang paling cocok:** 0.2.
+
+**Kenapa?** Jawabannya setia pada dokumen. Temperature 0.8 tidak membuat P2 lebih lengkap. Tiap nilai dibandingkan dari satu kali percobaan, sehingga konsistensi belum diuji berulang.
+
+---
+
+# Experiment 2 - TOP_K
+
+## TOP_K = 1
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection dapat terjadi karena aplikasi memperlakukan nilai input pengguna dan sintaks perintah sebagai satu kesatuan. Akibatnya, input pengguna dimasukkan ke dalam string query sehingga menjadi bagian dari perintah yang dijalankan oleh database, yang dapat mengubah query asli. [Source: laporanKBD_m11.pdf, hal 2]
+```
+
+**Pertanyaan 2**
+
+```text
+Jawaban tidak ditemukan dalam dokumen yang diunggah.
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243)
+- Pertanyaan 2: hal. 1 (0.2714)
+
+### Observation
+
+P1 benar. P2 tidak terjawab (hanya halaman sampul).
+
+---
+
+## TOP_K = 4
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari query atau perintah yang dijalankan, yang dapat mengubah struktur query asli. Dengan kata lain, data yang seharusnya diperlakukan hanya sebagai data malah memiliki kesempatan untuk memodifikasi perintah yang dikirim ke sistem (misalnya database).  
+
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan isi dokumen yang tersedia terdapat **empat topik** yang dibahas:
+
+1. **Input validation** – menjelaskan pentingnya memvalidasi tipe, panjang, format, dll. (hal 3)  
+2. **Parameterized query** – pola penggunaan parameter/bind values pada query. (hal 3)  
+3. **Konsep parameter binding** – contoh penggunaan binding di Laravel/MySQL. (hal 4)  
+4. **Object Relation Mapping (ORM)** – catatan bahwa penggunaan ORM tidak otomatis menjamin bebas injection. (hal 4)
+
+Sumber: laporanKBD_m11.pdf, halaman 3‑4.
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
+
+### Observation
+
+P1 benar. P2: 3 topik valid.
+
+---
+
+## TOP_K = 8
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** (mis‑nya query SQL) sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari query yang dijalankan dan dapat mengubah struktur atau isi perintah tersebut. Pada dasarnya, data yang seharusnya diperlakukan hanya sebagai data malah memiliki kesempatan untuk memodifikasi perintah karena tidak dipisahkan secara aman.  
+
+**Sumber:** laporanKBD_m11.pdf, hal. 2.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan catatan yang di‑upload, terdapat **empat topik** yang dibahas:
+
+1. **String concatenation** – bahaya menggabungkan input pengguna langsung ke SQL (halaman 3).  
+2. **Input validation** – memastikan nilai masuk sesuai tipe, panjang, format, dll. (halaman 3).  
+3. **Parameterized Queries** – penggunaan parameter/bind values pada query untuk mencegah injection (halaman 3‑4).  
+4. **Object Relation Mapping (ORM)** – perlunya memeriksa apakah ORM menggunakan prepared statements di bawahnya (halaman 4).  
+
+Jadi, catatan tersebut mencakup 4 topik. (Sumber: laporanKBD_m11.pdf, halaman 3‑4)
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207), hal. 3 (0.2774)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
+
+### Observation
+
+P1 benar. P2: 4 topik valid.
+
+---
+
+## Kesimpulan Experiment TOP_K
+
+**Apakah TOP_K yang lebih besar selalu menghasilkan jawaban yang lebih baik?** Tidak selalu. Dari 1 ke 4 pengaruhnya besar pada P2, dari 4 ke 8 hanya sedikit, dan P1 sudah terjawab dengan satu chunk.
+
+**TOP_K yang paling cocok:** 8.
+
+**Kenapa?** Menghasilkan topik valid paling banyak pada P2 tanpa merusak jawaban P1.
+
+---
+
+# Experiment 3 - Chunk Size
+
+Seluruh percobaan memakai `CHUNK_OVERLAP = 20`.
+
+## Chunk Size = 50
+
+### Chunks Stored
+
+37
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection dapat terjadi karena aplikasi memperlakukan nilai input pengguna dan sintaks perintah sebagai satu kesatuan. Akibatnya input pengguna dimasukkan langsung ke dalam string query, sehingga menjadi bagian dari perintah yang dijalankan dan dapat mengubah query yang semestinya.  
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan catatan yang ada, terdapat **tiga topik**:
+
+1. **Keamanan Basis Data** – disebut pada halaman 1 [Source: laporanKBD_m11.pdf | Page: 1]  
+2. **Alur injection** – tercantum pada halaman 2 [Source: laporanKBD_m11.pdf | Page: 2]  
+3. **Ilustrasi Laravel/MySQL** – muncul pada halaman 3 [Source: laporanKBD_m11.pdf | Page: 3]
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7712), hal. 4 (0.5157)
+- Pertanyaan 2: hal. 3 (0.3367), hal. 4 (0.3343), hal. 1 (0.2888), hal. 2 (0.2822)
+
+### Observation
+
+Score P1 naik, P2 memburuk (1 topik valid).
+
+---
+
+## Chunk Size = 100
+
+### Chunks Stored
+
+17
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari query atau perintah yang dijalankan, yang dapat mengubah struktur query asli. Dengan kata lain, data yang seharusnya diperlakukan hanya sebagai data malah memiliki kesempatan untuk memodifikasi perintah yang dikirim ke sistem (misalnya database).  
+
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan isi dokumen yang tersedia terdapat **empat topik** yang dibahas:
+
+1. **Input validation** – menjelaskan pentingnya memvalidasi tipe, panjang, format, dll. (hal 3)  
+2. **Parameterized query** – pola penggunaan parameter/bind values pada query. (hal 3)  
+3. **Konsep parameter binding** – contoh penggunaan binding di Laravel/MySQL. (hal 4)  
+4. **Object Relation Mapping (ORM)** – catatan bahwa penggunaan ORM tidak otomatis menjamin bebas injection. (hal 4)
+
+Sumber: laporanKBD_m11.pdf, halaman 3‑4.
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
+
+### Observation
+
+P1 benar. P2: 3 topik valid.
+
+---
+
+## Chunk Size = 120
+
+### Chunks Stored
+
+15
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** (misalnya query SQL) sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari perintah yang dijalankan dan dapat mengubah struktur query yang semestinya, karena aplikasi tidak memisahkan data dari perintah.  
+
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan catatan yang ada, terdapat **tiga topik** utama:
+
+1. **Parameter binding** – contoh penggunaan `DB::select('SELECT * FROM users WHERE email = ?', [$email]);` (hal 4).  
+2. **Object Relation Mapping (ORM)** – disebutkan sebagai poin 9 dalam daftar materi (hal 4).  
+3. **Pola injeksi SQL pada operasi dinamis** – mencakup risiko pada perintah **INSERT, UPDATE, DELETE, ORDER BY** serta nama tabel/kolom yang digabung tanpa kontrol (hal 2).
+
+Jadi, catatan tersebut mencakup tiga topik: parameter binding, ORM, dan pola injeksi SQL pada operasi dinamis. (Sumber: laporanKBD_m11.pdf, halaman 2, 4).
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 3 (0.3367), hal. 1 (0.2714), hal. 4 (0.2467), hal. 2 (0.1967)
+
+### Observation
+
+P1 benar. P2 hanya 1 judul topik yang tepat.
+
+---
+
+## Kesimpulan Experiment Chunk Size
+
+**Hubungan Chunk Size dengan jumlah chunk:** semakin kecil ukurannya, semakin banyak chunk (37, 17, 15).
+
+**Apakah chunk yang lebih kecil selalu menghasilkan retrieval yang lebih baik?** Tidak. Score P1 naik, tetapi jawaban P2 memburuk.
+
+**Chunk Size yang paling cocok:** 100.
+
+**Kenapa?** P1 benar dan P2 paling banyak menghasilkan topik valid.
+
+---
+
+# Experiment 4 - Chunk Overlap
+
+Seluruh percobaan memakai `CHUNK_SIZE = 100`.
+
+## Chunk Overlap = 0
+
+### Chunks Stored
+
+15
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection dapat terjadi karena aplikasi memperlakukan nilai input pengguna dan sintaks perintah sebagai satu kesatuan. Ketika input pengguna digabung langsung ke dalam query atau perintah tanpa dipisahkan sebagai data, string yang dihasilkan menjadi bagian dari perintah yang dijalankan, sehingga dapat mengubah struktur atau isi query yang semestinya (misalnya pada SQL atau perintah sistem). Hal ini terjadi karena aplikasi tidak memisahkan data dari perintah, melainkan merakit perintah secara otomatis dengan menempelkan teks input pengguna. (Source: laporanKBD_m11.pdf, Page 2)
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan isi dokumen yang tersedia terdapat **4 topik** yang dibahas, yaitu:
+
+1. **Konsep Parameter Binding** – contoh penggunaan `DB::select` dengan placeholder `?` (hal 4).  
+2. **Object Relation Mapping (ORM)** – catatan bahwa penggunaan ORM tidak otomatis menjamin bebas dari injection; perlu memastikan ORM menggunakan prepared statements (hal 4).  
+3. **Input Validation** – penjelasan tentang pentingnya memvalidasi tipe, panjang, format, range, atau allow‑list input (hal 3).  
+4. **Parameterized Queries** – pola penggunaan query dengan parameter/bind values yang terpisah dari struktur query (hal 3).
+
+Jadi, catatan tersebut mencakup **empat topik**. (Sumber: laporanKBD_m11.pdf, halaman 3‑4)
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7126), hal. 4 (0.5149)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.2123)
+
+### Observation
+
+P1 benar, score sedikit turun. P2: 3 topik valid.
+
+---
+
+## Chunk Overlap = 20
+
+### Chunks Stored
+
+17
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari query atau perintah yang dijalankan, yang dapat mengubah struktur query asli. Dengan kata lain, data yang seharusnya diperlakukan hanya sebagai data malah memiliki kesempatan untuk memodifikasi perintah yang dikirim ke sistem (misalnya database).  
+
+**Sumber:** laporanKBD_m11.pdf, halaman 2.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan isi dokumen yang tersedia terdapat **empat topik** yang dibahas:
+
+1. **Input validation** – menjelaskan pentingnya memvalidasi tipe, panjang, format, dll. (hal 3)  
+2. **Parameterized query** – pola penggunaan parameter/bind values pada query. (hal 3)  
+3. **Konsep parameter binding** – contoh penggunaan binding di Laravel/MySQL. (hal 4)  
+4. **Object Relation Mapping (ORM)** – catatan bahwa penggunaan ORM tidak otomatis menjamin bebas injection. (hal 4)
+
+Sumber: laporanKBD_m11.pdf, halaman 3‑4.
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1933)
+
+### Observation
+
+P1 benar. P2: 3 topik valid.
+
+---
+
+## Chunk Overlap = 40
+
+### Chunks Stored
+
+19
+
+### Actual Output
+
+**Pertanyaan 1**
+
+```text
+Injection dapat terjadi karena aplikasi **menggabungkan nilai input pengguna secara langsung dengan sintaks perintah** (misalnya query SQL) sehingga keduanya diperlakukan sebagai satu string. Akibatnya input pengguna menjadi bagian dari perintah yang dijalankan oleh sistem, yang dapat mengubah struktur atau hasil query tanpa dipisahkan sebagai data saja【laporanKBD_m11.pdf | Page: 2】.
+```
+
+**Pertanyaan 2**
+
+```text
+Berdasarkan catatan yang ada, terdapat **2 topik utama** yang disebutkan:
+
+1. **Parameterized Queries** – dibahas pada halaman 3 (topik 8).【Source: laporanKBD_m11.pdf | Page: 3】  
+2. **Object Relation Mapping (ORM)** – dibahas pada halaman 4 (topik 9).【Source: laporanKBD_m11.pdf | Page: 4】
+
+Selain itu, pada halaman 4 juga terdapat penjelasan tentang **konsep parameter binding**, yang merupakan bagian dari topik Parameterized Queries.
+```
+
+### Sources / Similarity Score
+
+- Pertanyaan 1: hal. 2 (0.7243), hal. 4 (0.5207)
+- Pertanyaan 2: hal. 1 (0.2714), hal. 4 (0.2467), hal. 3 (0.1951)
+
+### Observation
+
+P1 benar. P2 memburuk (2 topik valid).
+
+---
+
+## Kesimpulan Experiment Chunk Overlap
+
+**Pengaruh Chunk Overlap:** menambah jumlah chunk (15, 17, 19) karena ada teks yang diulang antar potongan.
+
+**Apakah overlap yang lebih besar selalu menghasilkan jawaban yang lebih baik?** Tidak. P1 tidak berubah berarti, sedangkan P2 pada overlap 40 hanya menghasilkan 2 topik valid (overlap 0 dan 20 menghasilkan 3).
+
+**Nilai yang paling cocok:** 20. Jawaban P2 lebih lengkap daripada overlap 40, dan score P1 sedikit lebih tinggi daripada overlap 0.
+
+---
+
+# Final Configuration
+
+```text
+Temperature: 0.2
+TOP_K: 8
+Chunk Size: 100
+Chunk Overlap: 20
+```
+
+---
+
+# Final Questions
+
+### 1. Parameter mana yang paling terasa memengaruhi hasil aplikasi kalian?
+
+TOP_K dan Chunk Size. Pada TOP_K 1, P2 tidak terjawab, dan pada Chunk Size 50 jawaban P2 memburuk.
+
+### 2. Apakah Temperature memengaruhi Retrieval atau Generation? Jelaskan.
+
+Generation. Source dan score sama di ketiga nilai, hanya susunan jawaban yang berubah.
+
+### 3. Apakah TOP_K yang lebih besar selalu menghasilkan jawaban yang lebih baik?
+
+Tidak selalu. TOP_K 8 hanya sedikit lebih baik daripada 4, dan halaman 2 tetap tidak terambil untuk P2.
+
+### 4. Apa yang terjadi ketika Chunk Size dibuat lebih kecil?
+
+Jumlah chunk bertambah dan tiap chunk membawa konteks lebih sedikit.
+
+### 5. Setelah melakukan eksperimen, apa fungsi Chunk Overlap menurut pemahaman kalian?
+
+Mengulang sebagian teks antar chunk agar konteks di perbatasan potongan tidak hilang. Pada PDF ini pengaruhnya terhadap jawaban kecil.
+
+### 6. Kenapa perubahan Chunk Size dan Chunk Overlap membutuhkan ingestion ulang?
+
+Keduanya mengubah cara teks dipotong, sehingga embedding di Qdrant harus dibuat ulang.
+
+### 7. Kenapa perubahan Temperature tidak membutuhkan ingestion ulang?
+
+Temperature hanya dipakai saat LLM menyusun jawaban, tidak mengubah chunk maupun embedding.
+
+### 8. Menurut kalian, apakah ada satu konfigurasi RAG yang akan selalu paling bagus untuk semua jenis dokumen?
+
+Tidak. Hasilnya bergantung pada isi dokumen dan jenis pertanyaan.
+
+---
+
+# Personal Reflection
+
+### Bagian eksperimen mana yang hasilnya paling berbeda dari dugaan kalian?
+
+Yang paling di luar dugaan pertanyaan 2. PDF-nya cuma 4 halaman, tapi paling banyak hanya 4 dari 11 topik yang benar.
+
+### Parameter mana yang awalnya kalian anggap tidak terlalu penting tetapi ternyata berpengaruh?
+
+Chunk size. Saya kira cuma soal potong teks, ternyata jawabannya ikut berubah.
+
+### Setelah mengerjakan tugas ini, bagaimana kalian menjelaskan hubungan antara Retrieval dan Generation pada RAG?
+
+Retrieval mencari potongan dokumen, generation menyusun jawaban dari potongan itu. Kalau potongannya kurang pas, jawabannya ikut kurang.
+
+### Jika aplikasi ini dikembangkan lebih lanjut, parameter atau bagian apa lagi yang ingin kalian coba?
+
+Coba TOP_K lebih besar, model embedding lain, dan buang halaman sampul.
+
+---
+
+# AI Usage
+
+### AI tools yang digunakan
+
+Claude.
+
+### AI digunakan untuk membantu bagian apa?
+
+Memandu langkah pengerjaan, membuat rencana tahap 2, menilai jawaban aplikasi, serta menyusun draf observasi, kesimpulan, jawaban Final Questions, Personal Reflection, dan README.
+
+### Bagian eksperimen mana yang kalian lakukan dan evaluasi sendiri?
+
+Menjalankan aplikasi, ingestion, dan pengujian setiap parameter. Penilaian jawaban dan penyusunan observasi dibantu AI.
